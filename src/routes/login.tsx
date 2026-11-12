@@ -1,6 +1,7 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
+import { PasswordInput } from "@/components/PasswordInput";
 import { entrar, recuperarComCodigo } from "@/lib/gate.functions";
 
 export const Route = createFileRoute("/login")({
@@ -76,10 +77,9 @@ function Login() {
           <label htmlFor="senha" className="text-xs text-muted-foreground">
             Senha
           </label>
-          <input
+          <PasswordInput
             id="senha"
             name="senha"
-            type="password"
             autoComplete="current-password"
             required
             className="mt-1 w-full rounded-xl border border-border bg-input px-4 py-3 outline-none focus:border-primary"
@@ -155,8 +155,8 @@ function Recuperar() {
       </p>
       <input name="codigo" placeholder="XXXX-XXXX-XXXX-XXXX" required className={campo} />
       <input name="novoUsuario" placeholder="Novo login" minLength={3} required className={campo} />
-      <input name="novaSenha" type="password" placeholder="Nova senha" minLength={6} required className={campo} />
-      <input name="confirmar" type="password" placeholder="Confirmar nova senha" minLength={6} required className={campo} />
+      <PasswordInput name="novaSenha" placeholder="Nova senha" minLength={6} required className={campo} />
+      <PasswordInput name="confirmar" placeholder="Confirmar nova senha" minLength={6} required className={campo} />
       {erro && <p className="text-sm text-destructive">{erro}</p>}
       <button
         type="submit"

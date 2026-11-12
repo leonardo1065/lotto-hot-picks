@@ -1,6 +1,7 @@
 import { createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
+import { PasswordInput } from "@/components/PasswordInput";
 import {
   alterarCredenciais,
   exigirAcesso,
@@ -102,10 +103,9 @@ function AlterarSenha() {
           <label htmlFor="senhaAtual" className="text-xs text-muted-foreground">
             Senha atual
           </label>
-          <input
+          <PasswordInput
             id="senhaAtual"
             name="senhaAtual"
-            type="password"
             autoComplete="current-password"
             required
             className={campo}
@@ -128,10 +128,9 @@ function AlterarSenha() {
           <label htmlFor="novaSenha" className="text-xs text-muted-foreground">
             Nova senha
           </label>
-          <input
+          <PasswordInput
             id="novaSenha"
             name="novaSenha"
-            type="password"
             autoComplete="new-password"
             minLength={6}
             required
@@ -142,10 +141,9 @@ function AlterarSenha() {
           <label htmlFor="confirmar" className="text-xs text-muted-foreground">
             Confirmar nova senha
           </label>
-          <input
+          <PasswordInput
             id="confirmar"
             name="confirmar"
-            type="password"
             autoComplete="new-password"
             minLength={6}
             required
