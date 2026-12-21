@@ -1,12 +1,19 @@
-export function tamanhoParaGerar(tamanho: number): number {
-  return Math.max(6, Math.min(20, tamanho));
+export function tamanhoParaGerar(tamanho: number, fixas = 0, quantidade = 1): number {
+  let efetivo = Math.max(6, tamanho, fixas + (quantidade > 1 ? 1 : 0));
+  const combinacoes = (n: number, k: number) => {
+    let total = 1;
+    for (let i = 1; i <= k; i++) total = total * (n - i + 1) / i;
+    return total;
+  };
+  while (efetivo < 20 && combinacoes(60 - fixas, efetivo - fixas) < quantidade) efetivo++;
+  return efetivo;
 }
 
 export function gerarCartoesMega(fixas: number[], tamanho: number, quantidade: number): number[][] {
-  const efetivo = tamanhoParaGerar(tamanho);
+  const efetivo = tamanhoParaGerar(tamanho, fixas.length, quantidade);
   const todas = Array.from({ length: 60 }, (_, i) => i + 1);
   const escolhidas = [...new Set(fixas)].filter((n) => n >= 1 && n <= 60);
-  if (!escolhidas.length || quantidade < 1) return [];
+  if (!escolhidas.length || quantidade < 1 || efetivo > 20) return [];
   const uso = new Map(todas.map((n) => [n, 0]));
   const cartoes: number[][] = [];
   const vistos = new Set<string>();
@@ -17,9 +24,7 @@ export function gerarCartoesMega(fixas: number[], tamanho: number, quantidade: n
   for (let i = 0; i < quantidade; i++) {
     let jogo: number[] = [];
     for (let tentativa = 0; tentativa < 200; tentativa++) {
-      // Quando todas as escolhidas cabem no cartão, elas ficam fixas.
-      const limite = escolhidas.length < efetivo ? escolhidas.length : Math.max(1, Math.floor(efetivo / 2));
-      const base = distribuir(escolhidas).slice(0, limite);
+      const base = escolhidas;
       const extras = distribuir(restantes).slice(0, efetivo - base.length);
       jogo = [...base, ...extras].sort((a, b) => a - b);
       if (jogo.length === efetivo && !vistos.has(jogo.join(","))) break;
