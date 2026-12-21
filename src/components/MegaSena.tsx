@@ -53,13 +53,32 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
   }, [concursos]);
   const ranking = useMemo(() => [...TODAS].sort((a, b) => (frequencias.get(b) ?? 0) - (frequencias.get(a) ?? 0) || a - b), [frequencias]);
   const sugestao = ranking.slice(0, 6);
-  const toggle = (n: number) => setFixas((antes) => antes.includes(n) ? antes.filter((x) => x !== n) : [...antes, n].sort((a, b) => a - b));
+  const toggle = (n: number) => {
+    if (!fixas.includes(n) && fixas.length >= 20) {
+      setErro("Uma aposta da Mega-Sena aceita até 20 dezenas.");
+      return;
+    }
+    const novas = fixas.includes(n) ? fixas.filter((x) => x !== n) : [...fixas, n].sort((a, b) => a - b);
+    setFixas(novas);
+    if (novas.length > tamanho) setTamanho(novas.length);
+    setErro(null);
+  };
+
+  const limparDezenas = () => {
+    setFixas([]);
+    setErro(null);
+    setAviso(null);
+  };
 
   const gerar = () => {
     if (!fixas.length) { setErro("Selecione ao menos uma dezena fixa."); return; }
-    if (fixas.length > tamanho) { setErro("A quantidade de dezenas fixas excede o tamanho da aposta."); return; }
+    const tamanhoEfetivo = Math.max(tamanho, fixas.length, quantidadeCartoes > 1 ? fixas.length + 1 : 6);
+    if (tamanhoEfetivo > 20) { setErro("Para gerar cartões diferentes, selecione menos de 20 dezenas fixas ou gere um cartão."); return; }
+    if (tamanhoEfetivo !== tamanho) {
+      setTamanho(tamanhoEfetivo);
+      setAviso(`Tamanho ajustado para ${tamanhoEfetivo} dezenas para formar cartões diferentes.`);
+    } else setAviso(null);
     setErro(null);
-    setAviso(null);
     setSalvosNestaGeracao([]);
     const base = TODAS.filter((n) => !fixas.includes(n));
     const novos: number[][] = [];
@@ -69,7 +88,7 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
       const key = jogo.join(",");
       if (!vistos.has(key)) { vistos.add(key); novos.push(jogo); }
     };
-    const faltam = tamanho - fixas.length;
+    const faltam = tamanhoEfetivo - fixas.length;
     for (let tentativa = 0; tentativa < quantidadeCartoes * 10 && novos.length < quantidadeCartoes; tentativa++) {
       const sorteadas = [...base];
       for (let i = sorteadas.length - 1; i > 0; i--) {
@@ -139,8 +158,15 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
     </section>
     <section className="mt-6 rounded-2xl border border-accent/50 bg-card p-5 shadow-panel"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-display text-2xl tracking-wide">Montar apostas</h2><p className="mt-1 text-sm text-muted-foreground">Marque dezenas fixas manualmente ou use as seis mais frequentes na janela selecionada.</p></div><button onClick={() => { setFixas(sugestao); setErro(null); }} disabled={!concursos.length} className="rounded-full border border-accent px-4 py-2 text-sm text-accent hover:bg-accent hover:text-accent-foreground disabled:opacity-50">Sugerir melhores 6</button></div>
       <div className="mt-4 grid grid-cols-6 gap-2 sm:grid-cols-10 md:grid-cols-12">{TODAS.map((n) => { const active = fixas.includes(n); return <button key={n} type="button" aria-pressed={active} onClick={() => toggle(n)} className={"ball-base size-10 border text-base transition " + (active ? "border-accent bg-accent text-accent-foreground" : "border-border bg-secondary text-foreground hover:border-accent")}>{String(n).padStart(2, "0")}</button>; })}</div>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>{fixas.length} dezena(s) fixa(s); a frequência completa o restante.</span><button onClick={() => setFixas([])} className="underline underline-offset-4">Limpar seleção</button></div>
-      <div className="mt-5 grid gap-3 sm:grid-cols-3"><label className="text-sm">Dezenas por aposta<select value={tamanho} onChange={(e) => setTamanho(Number(e.target.value))} className="mt-1 block w-full rounded-xl border border-border bg-secondary px-3 py-2">{TAMANHOS.map((n) => <option key={n} value={n}>{n} dezenas</option>)}</select></label><label className="text-sm">Quantidade de cartões<input type="number" min={1} max={100} value={quantidadeCartoes} onChange={(e) => setQuantidadeCartoes(Math.min(100, Math.max(1, Number(e.target.value) || 1)))} className="mt-1 block w-full rounded-xl border border-border bg-secondary px-3 py-2" /></label><div className="flex items-end"><button onClick={gerar} className="w-full rounded-xl bg-primary px-4 py-2.5 font-semibold text-primary-foreground">Gerar cartões</button></div></div>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span>{fixas.length} dezena(s) fixa(s). As demais são escolhidas entre 01 e 60.</span>
+        <button type="button" onClick={limparDezenas} className="rounded-full border border-accent px-4 py-2 text-sm text-accent">Limpar dezenas</button>
+      </div>
+      <div className="mt-5 grid gap-3 sm:grid-cols-3">
+        <label className="text-sm">Dezenas por cartão<select value={tamanho} onChange={(e) => setTamanho(Number(e.target.value))} className="mt-1 block w-full rounded-xl border border-border bg-secondary px-3 py-2">{TAMANHOS.map((n) => <option key={n} value={n} disabled={n < fixas.length}>{n} dezenas</option>)}</select></label>
+        <label className="text-sm">Quantidade de cartões<select value={quantidadeCartoes} onChange={(e) => setQuantidadeCartoes(Number(e.target.value))} className="mt-1 block w-full rounded-xl border border-border bg-secondary px-3 py-2">{Array.from({ length: 100 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} {n === 1 ? "cartão" : "cartões"}</option>)}</select></label>
+        <div className="flex items-end"><button onClick={gerar} className="w-full rounded-xl bg-primary px-4 py-2.5 font-semibold text-primary-foreground">Gerar cartões</button></div>
+      </div>
       {erro && <p role="alert" className="mt-3 text-sm text-destructive">{erro}</p>}
       {aviso && <p role="status" className="mt-3 text-sm text-accent">{aviso}</p>}
       {!!cartoes.length && <div className="mt-5 space-y-2">
