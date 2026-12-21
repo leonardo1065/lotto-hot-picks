@@ -22,6 +22,12 @@ function chance(tamanho: number, minimo: number): string {
   return casos ? "1 em " + fmt.format(Math.round(combinacao(60, 6) / casos)) : "—";
 }
 
+function tamanhoParaGerar(tamanho: number, fixas: number, quantidade: number): number {
+  let efetivo = Math.max(6, tamanho, fixas);
+  while (efetivo < 20 && combinacao(60 - fixas, efetivo - fixas) < quantidade) efetivo++;
+  return efetivo;
+}
+
 export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
   const buscar = useServerFn(buscarConcursosMegaSena);
   const salvar = useServerFn(salvarCartoesMega);
@@ -53,6 +59,7 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
   }, [concursos]);
   const ranking = useMemo(() => [...TODAS].sort((a, b) => (frequencias.get(b) ?? 0) - (frequencias.get(a) ?? 0) || a - b), [frequencias]);
   const sugestao = ranking.slice(0, 6);
+  const tamanhoGeracao = tamanhoParaGerar(tamanho, fixas.length, quantidadeCartoes);
   const toggle = (n: number) => {
     if (!fixas.includes(n) && fixas.length >= 20) {
       setErro("Uma aposta da Mega-Sena aceita até 20 dezenas.");
@@ -72,11 +79,7 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
 
   const gerar = () => {
     if (!fixas.length) { setErro("Selecione ao menos uma dezena fixa."); return; }
-    let tamanhoEfetivo = Math.max(6, tamanho, fixas.length);
-    // Amplia o cartão quando necessário para haver a quantidade pedida de combinações distintas.
-    while (tamanhoEfetivo < 20 && combinacao(60 - fixas.length, tamanhoEfetivo - fixas.length) < quantidadeCartoes) {
-      tamanhoEfetivo++;
-    }
+    const tamanhoEfetivo = tamanhoGeracao;
     const possiveis = combinacao(60 - fixas.length, tamanhoEfetivo - fixas.length);
     if (possiveis < quantidadeCartoes) {
       setErro(`Com ${fixas.length} dezenas fixas e até 20 dezenas por cartão, não há combinações suficientes para essa quantidade. Reduza as dezenas fixas ou a quantidade de cartões.`);
@@ -175,6 +178,9 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
         <label className="text-sm">Quantidade de cartões<select value={quantidadeCartoes} onChange={(e) => setQuantidadeCartoes(Number(e.target.value))} className="mt-1 block w-full rounded-xl border border-border bg-secondary px-3 py-2">{Array.from({ length: 100 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} {n === 1 ? "cartão" : "cartões"}</option>)}</select></label>
         <div className="flex items-end"><button onClick={gerar} className="w-full rounded-xl bg-primary px-4 py-2.5 font-semibold text-primary-foreground">Gerar cartões</button></div>
       </div>
+      {!!fixas.length && tamanhoGeracao !== tamanho && <p className="mt-2 text-sm text-accent" role="status">
+        Para gerar {quantidadeCartoes} cartão(ões) diferentes com todas as {fixas.length} dezenas fixas, cada cartão terá {tamanhoGeracao} dezenas.
+      </p>}
       {erro && <p role="alert" className="mt-3 text-sm text-destructive">{erro}</p>}
       {aviso && <p role="status" className="mt-3 text-sm text-accent">{aviso}</p>}
       {!!cartoes.length && <div className="mt-5 space-y-2">
