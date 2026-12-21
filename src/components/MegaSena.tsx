@@ -54,7 +54,7 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
   }, [concursos]);
   const ranking = useMemo(() => [...TODAS].sort((a, b) => (frequencias.get(b) ?? 0) - (frequencias.get(a) ?? 0) || a - b), [frequencias]);
   const sugestao = ranking.slice(0, 6);
-  const tamanhoGeracao = tamanhoParaGerar(tamanho, fixas.length, quantidadeCartoes);
+  const tamanhoGeracao = tamanhoParaGerar(tamanho);
   const toggle = (n: number) => {
     const novas = fixas.includes(n) ? fixas.filter((x) => x !== n) : [...fixas, n].sort((a, b) => a - b);
     setFixas(novas);
@@ -70,10 +70,7 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
   const gerar = () => {
     if (!fixas.length) { setErro("Selecione ao menos uma dezena fixa."); return; }
     const tamanhoEfetivo = tamanhoGeracao;
-    if (tamanhoEfetivo > 20) { setErro("Selecione até 19 dezenas fixas para gerar vários cartões."); return; }
-    if (tamanhoEfetivo !== tamanho) {
-      setAviso(`Foram usadas ${tamanhoEfetivo} dezenas por cartão para formar ${quantidadeCartoes} combinações diferentes.`);
-    } else setAviso(null);
+    setAviso(null);
     setErro(null);
     setSalvosNestaGeracao([]);
     const novos = gerarCartoesMega(fixas, tamanhoEfetivo, quantidadeCartoes);
@@ -137,8 +134,8 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
         <label className="text-sm">Quantidade de cartões<select value={quantidadeCartoes} onChange={(e) => setQuantidadeCartoes(Number(e.target.value))} className="mt-1 block w-full rounded-xl border border-border bg-secondary px-3 py-2">{Array.from({ length: 100 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} {n === 1 ? "cartão" : "cartões"}</option>)}</select></label>
         <div className="flex items-end"><button onClick={gerar} className="w-full rounded-xl bg-primary px-4 py-2.5 font-semibold text-primary-foreground">Gerar cartões</button></div>
       </div>
-      {!!fixas.length && tamanhoGeracao !== tamanho && <p className="mt-2 text-sm text-accent" role="status">
-        Cada cartão terá {tamanhoGeracao} dezenas, incluindo as escolhidas e as complementares.
+      {fixas.length >= 4 && tamanhoGeracao === 6 && quantidadeCartoes > 1 && <p className="mt-2 text-sm text-accent" role="status">
+        Os cartões alternam 2 escolhidas com 4 variáveis e 4 escolhidas com 2 variáveis.
       </p>}
       {erro && <p role="alert" className="mt-3 text-sm text-destructive">{erro}</p>}
       {aviso && <p role="status" className="mt-3 text-sm text-accent">{aviso}</p>}
