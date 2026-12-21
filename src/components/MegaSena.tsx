@@ -92,6 +92,11 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
     setErro(null);
     setSalvosNestaGeracao([]);
     const base = TODAS.filter((n) => !fixas.includes(n));
+    // Distribui as dezenas disponíveis entre os cartões antes de repetir a distribuição.
+    for (let i = base.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [base[i], base[j]] = [base[j], base[i]];
+    }
     const novos: number[][] = [];
     const vistos = new Set<string>();
     const adicionar = (complemento: number[]) => {
@@ -100,13 +105,9 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
       if (!vistos.has(key)) { vistos.add(key); novos.push(jogo); }
     };
     const faltam = tamanhoEfetivo - fixas.length;
-    for (let tentativa = 0; tentativa < quantidadeCartoes * 10 && novos.length < quantidadeCartoes; tentativa++) {
-      const sorteadas = [...base];
-      for (let i = sorteadas.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [sorteadas[i], sorteadas[j]] = [sorteadas[j], sorteadas[i]];
-      }
-      adicionar(sorteadas.slice(0, faltam));
+    for (let i = 0; i < quantidadeCartoes && novos.length < quantidadeCartoes && faltam > 0; i++) {
+      const inicio = (i * faltam) % base.length;
+      adicionar(Array.from({ length: faltam }, (_, j) => base[(inicio + j) % base.length]));
     }
     // Completa combinações ainda disponíveis quando a seleção deixa poucas opções.
     const indices = Array.from({ length: faltam }, (_, i) => i);
@@ -179,7 +180,7 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
         <div className="flex items-end"><button onClick={gerar} className="w-full rounded-xl bg-primary px-4 py-2.5 font-semibold text-primary-foreground">Gerar cartões</button></div>
       </div>
       {!!fixas.length && tamanhoGeracao !== tamanho && <p className="mt-2 text-sm text-accent" role="status">
-        Para gerar {quantidadeCartoes} cartão(ões) diferentes com todas as {fixas.length} dezenas fixas, cada cartão terá {tamanhoGeracao} dezenas.
+        Cada cartão terá {tamanhoGeracao} dezenas, incluindo as {fixas.length} escolhidas. As demais variam entre as {60 - fixas.length} disponíveis.
       </p>}
       {erro && <p role="alert" className="mt-3 text-sm text-destructive">{erro}</p>}
       {aviso && <p role="status" className="mt-3 text-sm text-accent">{aviso}</p>}
