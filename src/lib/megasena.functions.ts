@@ -30,6 +30,17 @@ async function consultar(concurso?: number): Promise<ConcursoMegaSena> {
   throw new Error("Não foi possível consultar esse resultado oficial da Caixa.");
 }
 
+export const buscarConcursoMegaSena = createServerFn({ method: "GET" })
+  .inputValidator((data: { numero: number | null }) => ({
+    numero: data?.numero == null ? null : Math.floor(Number(data.numero)),
+  }))
+  .handler(async ({ data }): Promise<ConcursoMegaSena> => {
+    if (data.numero !== null && (!Number.isFinite(data.numero) || data.numero < 1)) {
+      throw new Error("Informe um número de concurso válido.");
+    }
+    return consultar(data.numero ?? undefined);
+  });
+
 export const buscarConcursosMegaSena = createServerFn({ method: "GET" })
   .inputValidator((data: { quantidade: number }) => ({
     quantidade: Math.max(1, Math.min(100, Math.floor(Number(data?.quantidade) || 20))),

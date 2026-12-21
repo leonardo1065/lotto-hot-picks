@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { buscarConcursosMegaSena, type ConcursoMegaSena } from "@/lib/megasena.functions";
+import { buscarConcursoMegaSena, buscarConcursosMegaSena, type ConcursoMegaSena } from "@/lib/megasena.functions";
 import { listarCartoesMega, salvarCartoesMega, removerCartaoMega } from "@/lib/cartoes.functions";
 import { gerarCartoesMega, tamanhoParaGerar } from "@/lib/gerar-mega";
 
@@ -9,6 +9,9 @@ const TODAS = Array.from({ length: 60 }, (_, i) => i + 1);
 const JANELAS = [10, 20, 30, 40, 60, 100];
 const TAMANHOS = Array.from({ length: 15 }, (_, i) => i + 6);
 const fmt = new Intl.NumberFormat("pt-BR");
+function faixaAcertos(acertos: number): string {
+  return ({ 3: "Terno", 4: "Quadra", 5: "Quina", 6: "Sena" } as Record<number, string>)[acertos] ?? "Abaixo de terno";
+}
 function combinacao(n: number, k: number): number {
   if (k < 0 || k > n) return 0;
   let r = 1;
@@ -25,6 +28,7 @@ function chance(tamanho: number, minimo: number): string {
 
 export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
   const buscar = useServerFn(buscarConcursosMegaSena);
+  const buscarConferencia = useServerFn(buscarConcursoMegaSena);
   const salvar = useServerFn(salvarCartoesMega);
   const remover = useServerFn(removerCartaoMega);
   const queryClient = useQueryClient();
@@ -37,6 +41,29 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
   const [aviso, setAviso] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [salvosNestaGeracao, setSalvosNestaGeracao] = useState<string[]>([]);
+  const [numeroConcurso, setNumeroConcurso] = useState("");
+  const [concursoAlvo, setConcursoAlvo] = useState<number | null | undefined>(undefined);
+  const [erroNumero, setErroNumero] = useState<string | null>(null);
+  const { data: resultadoConferencia, isFetching: buscandoConferencia, isError: erroConferencia } = useQuery({
+    queryKey: ["mega-conferencia", concursoAlvo],
+    queryFn: () => buscarConferencia({ data: { numero: concursoAlvo ?? null } }),
+    enabled: concursoAlvo !== undefined,
+    retry: false,
+  });
+  const conferirConcurso = (numero: number | null) => {
+    if (numero !== null && (!Number.isInteger(numero) || numero < 1)) {
+      setErroNumero("Informe um número de concurso válido.");
+      return;
+    }
+    setErroNumero(null);
+    if (concursoAlvo === numero) void queryClient.invalidateQueries({ queryKey: ["mega-conferencia", numero] });
+    else setConcursoAlvo(numero);
+  };
+  const acertosConcurso = (jogo: number[]) => {
+    if (!resultadoConferencia || erroConferencia || buscandoConferencia) return null;
+    const acertos = jogo.filter((n) => resultadoConferencia.dezenas.includes(n)).length;
+    return `${acertos} acerto(s) · ${faixaAcertos(acertos)}`;
+  };
   const { data: guardados = [], isError: erroGuardados } = useQuery({
     queryKey: ["cartoes-mega"], queryFn: () => listarCartoesMega(),
   });
@@ -157,9 +184,32 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
               <button disabled={salvando || salvo} onClick={() => void guardar([jogo])} className="rounded-full border border-border px-3 py-1 text-xs disabled:opacity-50">{salvo ? "Guardado" : "Guardar"}</button>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">Chance por sorteio · Quadra ou mais: {chance(jogo.length, 4)} · Quina ou mais: {chance(jogo.length, 5)} · Sena: {chance(jogo.length, 6)}</p>
+            {acertosConcurso(jogo) && <p className="mt-2 font-semibold text-accent">{acertosConcurso(jogo)}</p>}
             {!!concursos.length && <p className="mt-1 text-xs text-muted-foreground">Melhor resultado histórico: {historico.melhor} acertos · {historico.premiados} concurso(s) com 4+ acertos.</p>}
           </div>;
         })}
+      </div>}
+    </section>
+    <section className="mt-6 rounded-2xl border border-accent/60 bg-card p-5 shadow-panel">
+      <h2 className="font-display text-2xl tracking-wide">Conferir concurso da Mega-Sena</h2>
+      <form className="mt-3 flex flex-wrap items-end gap-3" onSubmit={(e) => {
+        e.preventDefault();
+        if (!numeroConcurso.trim()) { setErroNumero("Digite o número do concurso."); return; }
+        conferirConcurso(Number(numeroConcurso));
+      }}>
+        <label className="text-sm">Número do concurso
+          <input inputMode="numeric" value={numeroConcurso} onChange={(e) => setNumeroConcurso(e.target.value.replace(/\D/g, ""))}
+            placeholder="Ex.: 2800" className="mt-1 block w-40 rounded-xl border border-border bg-secondary px-3 py-2" />
+        </label>
+        <button type="submit" className="rounded-xl bg-primary px-4 py-2 font-semibold text-primary-foreground">Conferir concurso</button>
+        <button type="button" onClick={() => { setNumeroConcurso(""); conferirConcurso(null); }} className="rounded-xl border border-border px-4 py-2">Último concurso</button>
+      </form>
+      {erroNumero && <p role="alert" className="mt-2 text-sm text-destructive">{erroNumero}</p>}
+      {buscandoConferencia && concursoAlvo !== undefined && <p className="mt-2 text-sm">Consultando concurso...</p>}
+      {erroConferencia && concursoAlvo !== undefined && <p role="alert" className="mt-2 text-sm text-destructive">Não foi possível consultar o concurso informado.</p>}
+      {resultadoConferencia && concursoAlvo !== undefined && !erroConferencia && !buscandoConferencia && <div className="mt-3">
+        <p className="text-sm">Concurso {resultadoConferencia.concurso} · {resultadoConferencia.data}</p>
+        <div className="mt-2 flex flex-wrap gap-2">{resultadoConferencia.dezenas.map((n) => <span key={n} className="ball-base size-9 border border-accent bg-accent text-accent-foreground">{String(n).padStart(2, "0")}</span>)}</div>
       </div>}
     </section>
     <section className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-panel">
@@ -174,6 +224,7 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
             <button onClick={() => void excluir(cartao.id)} className="rounded-full border border-destructive px-3 py-1 text-xs text-destructive">Excluir cartão</button>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">{cartao.jogo.map((n) => <span key={n} className="ball-base size-9 border border-accent bg-accent text-sm text-accent-foreground">{String(n).padStart(2, "0")}</span>)}</div>
+          {acertosConcurso(cartao.jogo) && <p className="mt-2 font-semibold text-accent">{acertosConcurso(cartao.jogo)}</p>}
           {!!concursos.length && <p className="mt-2 text-xs text-muted-foreground">Melhor resultado histórico: {historico.melhor} acertos · {historico.premiados} concurso(s) com 4+ acertos.</p>}
         </div>;
       })}
