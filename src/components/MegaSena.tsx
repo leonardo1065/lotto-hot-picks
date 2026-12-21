@@ -72,11 +72,19 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
 
   const gerar = () => {
     if (!fixas.length) { setErro("Selecione ao menos uma dezena fixa."); return; }
-    const tamanhoEfetivo = Math.max(tamanho, fixas.length, quantidadeCartoes > 1 ? fixas.length + 1 : 6);
-    if (tamanhoEfetivo > 20) { setErro("Para gerar cartões diferentes, selecione menos de 20 dezenas fixas ou gere um cartão."); return; }
+    let tamanhoEfetivo = Math.max(6, tamanho, fixas.length);
+    // Amplia o cartão quando necessário para haver a quantidade pedida de combinações distintas.
+    while (tamanhoEfetivo < 20 && combinacao(60 - fixas.length, tamanhoEfetivo - fixas.length) < quantidadeCartoes) {
+      tamanhoEfetivo++;
+    }
+    const possiveis = combinacao(60 - fixas.length, tamanhoEfetivo - fixas.length);
+    if (possiveis < quantidadeCartoes) {
+      setErro(`Com ${fixas.length} dezenas fixas e até 20 dezenas por cartão, não há combinações suficientes para essa quantidade. Reduza as dezenas fixas ou a quantidade de cartões.`);
+      return;
+    }
     if (tamanhoEfetivo !== tamanho) {
       setTamanho(tamanhoEfetivo);
-      setAviso(`Tamanho ajustado para ${tamanhoEfetivo} dezenas para formar cartões diferentes.`);
+      setAviso(`Foram usadas ${tamanhoEfetivo} dezenas por cartão para formar ${quantidadeCartoes} combinações diferentes.`);
     } else setAviso(null);
     setErro(null);
     setSalvosNestaGeracao([]);
