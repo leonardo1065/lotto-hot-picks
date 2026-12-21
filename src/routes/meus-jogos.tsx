@@ -262,7 +262,9 @@ function MeusJogos() {
                                     key={n}
                                     className={`inline-flex size-8 items-center justify-center rounded-full border font-display text-base ${
                                       acertou
-                                        ? "border-accent bg-accent text-accent-foreground"
+                                        ? l.acertos >= 5
+                                          ? "border-emerald-300 bg-emerald-500 text-slate-950 ring-2 ring-emerald-300 font-bold"
+                                          : "border-accent bg-accent text-accent-foreground"
                                         : "border-border bg-secondary text-muted-foreground"
                                     }`}
                                   >
