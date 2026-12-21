@@ -134,8 +134,8 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
         <label className="text-sm">Quantidade de cartões<select value={quantidadeCartoes} onChange={(e) => setQuantidadeCartoes(Number(e.target.value))} className="mt-1 block w-full rounded-xl border border-border bg-secondary px-3 py-2">{Array.from({ length: 100 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} {n === 1 ? "cartão" : "cartões"}</option>)}</select></label>
         <div className="flex items-end"><button onClick={gerar} className="w-full rounded-xl bg-primary px-4 py-2.5 font-semibold text-primary-foreground">Gerar cartões</button></div>
       </div>
-      {fixas.length >= 4 && tamanhoGeracao === 6 && quantidadeCartoes > 1 && <p className="mt-2 text-sm text-accent" role="status">
-        Os cartões alternam 2 escolhidas com 4 variáveis e 4 escolhidas com 2 variáveis.
+      {fixas.length >= 6 && tamanhoGeracao === 6 && quantidadeCartoes > 1 && <p className="mt-2 text-sm text-accent" role="status">
+        {fixas.length > 6 ? "Cada cartão sorteia 6 dezenas entre as escolhidas." : fixas.length === 6 ? "Cada cartão troca uma das 6 escolhidas por uma dezena disponível." : "As dezenas escolhidas são completadas com as demais disponíveis."}
       </p>}
       {erro && <p role="alert" className="mt-3 text-sm text-destructive">{erro}</p>}
       {aviso && <p role="status" className="mt-3 text-sm text-accent">{aviso}</p>}
