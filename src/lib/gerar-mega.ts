@@ -11,7 +11,7 @@ export function gerarCartoesMega(fixas: number[], tamanho: number, quantidade: n
   // Com uma seleção maior, sorteia apenas entre as escolhidas.
   // Com o tamanho exato, troca uma dezena por uma das restantes para variar.
   const substituirUma = escolhidas.length === efetivo && quantidade > 1;
-  const variaveis = escolhidas.length > efetivo ? escolhidas : todas.filter((n) => !escolhidas.includes(n));
+  const variaveis = escolhidas.length >= efetivo ? escolhidas : todas.filter((n) => !escolhidas.includes(n));
   const obrigatorias = substituirUma ? [] : escolhidas.length < efetivo ? escolhidas : [];
   const faltam = efetivo - obrigatorias.length;
   const cartoes: number[][] = [];
@@ -22,7 +22,9 @@ export function gerarCartoesMega(fixas: number[], tamanho: number, quantidade: n
     if (!vistos.has(chave)) { vistos.add(chave); cartoes.push(jogo); }
   };
   if (substituirUma) {
-    const fora = [...variaveis];
+    adicionar(escolhidas);
+    if (cartoes.length >= quantidade) return cartoes;
+    const fora = todas.filter((n) => !escolhidas.includes(n));
     for (let i = fora.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [fora[i], fora[j]] = [fora[j], fora[i]];
@@ -33,6 +35,10 @@ export function gerarCartoesMega(fixas: number[], tamanho: number, quantidade: n
         if (cartoes.length >= quantidade) return cartoes;
       }
     }
+    return cartoes;
+  }
+  if (escolhidas.length === efetivo) {
+    adicionar(escolhidas);
     return cartoes;
   }
   for (let tentativa = 0; tentativa < quantidade * 20 && cartoes.length < quantidade; tentativa++) {
