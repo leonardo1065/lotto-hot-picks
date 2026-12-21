@@ -64,6 +64,13 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
     const acertos = jogo.filter((n) => resultadoConferencia.dezenas.includes(n)).length;
     return `${acertos} acerto(s) · ${faixaAcertos(acertos)}`;
   };
+  const dezenaAcertada = (n: number) => concursoAlvo !== undefined && !erroConferencia &&
+    !buscandoConferencia && !!resultadoConferencia?.dezenas.includes(n);
+  const classeDezena = (n: number) => "ball-base size-9 border text-sm " + (dezenaAcertada(n)
+    ? "border-emerald-300 bg-emerald-500 text-slate-950 ring-2 ring-emerald-300 font-bold"
+    : concursoAlvo !== undefined && resultadoConferencia && !erroConferencia && !buscandoConferencia
+      ? "border-border bg-secondary text-muted-foreground"
+      : "border-accent bg-accent text-accent-foreground");
   const { data: guardados = [], isError: erroGuardados } = useQuery({
     queryKey: ["cartoes-mega"], queryFn: () => listarCartoesMega(),
   });
@@ -180,7 +187,7 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
           return <div key={jogo.join("-")} className="rounded-xl border border-border p-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="w-24 text-xs text-muted-foreground">Cartão {i + 1}</span>
-              {jogo.map((n) => <span key={n} className="ball-base size-9 border border-accent bg-accent text-sm text-accent-foreground">{String(n).padStart(2, "0")}</span>)}
+              {jogo.map((n) => <span key={n} className={classeDezena(n)} title={dezenaAcertada(n) ? "Dezena acertada" : undefined}>{String(n).padStart(2, "0")}</span>)}
               <button disabled={salvando || salvo} onClick={() => void guardar([jogo])} className="rounded-full border border-border px-3 py-1 text-xs disabled:opacity-50">{salvo ? "Guardado" : "Guardar"}</button>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">Chance por sorteio · Quadra ou mais: {chance(jogo.length, 4)} · Quina ou mais: {chance(jogo.length, 5)} · Sena: {chance(jogo.length, 6)}</p>
@@ -223,7 +230,7 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
             <span className="text-xs text-muted-foreground">Guardado em {new Date(cartao.criadoEm).toLocaleString("pt-BR")}</span>
             <button onClick={() => void excluir(cartao.id)} className="rounded-full border border-destructive px-3 py-1 text-xs text-destructive">Excluir cartão</button>
           </div>
-          <div className="mt-2 flex flex-wrap gap-2">{cartao.jogo.map((n) => <span key={n} className="ball-base size-9 border border-accent bg-accent text-sm text-accent-foreground">{String(n).padStart(2, "0")}</span>)}</div>
+          <div className="mt-2 flex flex-wrap gap-2">{cartao.jogo.map((n) => <span key={n} className={classeDezena(n)} title={dezenaAcertada(n) ? "Dezena acertada" : undefined}>{String(n).padStart(2, "0")}</span>)}</div>
           {acertosConcurso(cartao.jogo) && <p className="mt-2 font-semibold text-accent">{acertosConcurso(cartao.jogo)}</p>}
           {!!concursos.length && <p className="mt-2 text-xs text-muted-foreground">Melhor resultado histórico: {historico.melhor} acertos · {historico.premiados} concurso(s) com 4+ acertos.</p>}
         </div>;
