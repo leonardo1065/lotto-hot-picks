@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { buscarConcursosMegaSena, type ConcursoMegaSena } from "@/lib/megasena.functions";
+import { listarCartoesMega, salvarCartoesMega, removerCartaoMega } from "@/lib/cartoes.functions";
 
 const TODAS = Array.from({ length: 60 }, (_, i) => i + 1);
 const JANELAS = [10, 20, 30, 40, 60, 100];
@@ -23,12 +24,21 @@ function chance(tamanho: number, minimo: number): string {
 
 export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
   const buscar = useServerFn(buscarConcursosMegaSena);
+  const salvar = useServerFn(salvarCartoesMega);
+  const remover = useServerFn(removerCartaoMega);
+  const queryClient = useQueryClient();
   const [quantidade, setQuantidade] = useState(20);
   const [fixas, setFixas] = useState<number[]>([]);
   const [tamanho, setTamanho] = useState(6);
   const [quantidadeCartoes, setQuantidadeCartoes] = useState(3);
   const [cartoes, setCartoes] = useState<number[][]>([]);
   const [erro, setErro] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  const [salvosNestaGeracao, setSalvosNestaGeracao] = useState<string[]>([]);
+  const { data: guardados = [], isError: erroGuardados } = useQuery({
+    queryKey: ["cartoes-mega"], queryFn: () => listarCartoesMega(),
+  });
   const { data: concursos = [], isFetching, isError, dataUpdatedAt, refetch } = useQuery<ConcursoMegaSena[]>({
     queryKey: ["megasena", quantidade],
     queryFn: () => buscar({ data: { quantidade } }),
@@ -46,25 +56,67 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
   const toggle = (n: number) => setFixas((antes) => antes.includes(n) ? antes.filter((x) => x !== n) : [...antes, n].sort((a, b) => a - b));
 
   const gerar = () => {
+    if (!fixas.length) { setErro("Selecione ao menos uma dezena fixa."); return; }
     if (fixas.length > tamanho) { setErro("A quantidade de dezenas fixas excede o tamanho da aposta."); return; }
-    if (!concursos.length) { setErro("Aguarde os resultados oficiais da Caixa carregarem."); return; }
     setErro(null);
-    const base = ranking.filter((n) => !fixas.includes(n));
+    setAviso(null);
+    setSalvosNestaGeracao([]);
+    const base = TODAS.filter((n) => !fixas.includes(n));
     const novos: number[][] = [];
     const vistos = new Set<string>();
-    for (let i = 0; i < quantidadeCartoes && novos.length < 100; i++) {
-      const complemento: number[] = [];
-      const inicio = base.length ? (i * Math.max(1, tamanho - fixas.length)) % base.length : 0;
-      for (let p = 0; p < base.length && fixas.length + complemento.length < tamanho; p++) {
-        const n = base[(inicio + p) % base.length];
-        if (!complemento.includes(n)) complemento.push(n);
-      }
+    const adicionar = (complemento: number[]) => {
       const jogo = [...fixas, ...complemento].sort((a, b) => a - b);
       const key = jogo.join(",");
-      if (jogo.length === tamanho && !vistos.has(key)) { vistos.add(key); novos.push(jogo); }
+      if (!vistos.has(key)) { vistos.add(key); novos.push(jogo); }
+    };
+    const faltam = tamanho - fixas.length;
+    for (let tentativa = 0; tentativa < quantidadeCartoes * 10 && novos.length < quantidadeCartoes; tentativa++) {
+      const sorteadas = [...base];
+      for (let i = sorteadas.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [sorteadas[i], sorteadas[j]] = [sorteadas[j], sorteadas[i]];
+      }
+      adicionar(sorteadas.slice(0, faltam));
+    }
+    // Completa combinações ainda disponíveis quando a seleção deixa poucas opções.
+    const indices = Array.from({ length: faltam }, (_, i) => i);
+    while (novos.length < quantidadeCartoes && faltam > 0) {
+      adicionar(indices.map((i) => base[i]));
+      let i = faltam - 1;
+      while (i >= 0 && indices[i] === base.length - faltam + i) i--;
+      if (i < 0) break;
+      indices[i]++;
+      for (let j = i + 1; j < faltam; j++) indices[j] = indices[j - 1] + 1;
     }
     setCartoes(novos);
     if (novos.length < quantidadeCartoes) setErro("Só foi possível formar " + novos.length + " combinações diferentes com as dezenas fixas.");
+  };
+
+  const guardar = async (jogos: number[][]) => {
+    if (!jogos.length || salvando) return;
+    setSalvando(true); setErro(null); setAviso(null);
+    try {
+      await salvar({ data: { jogos } });
+      setSalvosNestaGeracao((anteriores) => [...anteriores, ...jogos.map((j) => j.join(","))]);
+      setAviso("Cartões guardados na nuvem.");
+      await queryClient.invalidateQueries({ queryKey: ["cartoes-mega"] });
+    } catch { setErro("Não foi possível guardar os cartões. Tente novamente."); }
+    finally { setSalvando(false); }
+  };
+
+  const excluir = async (id: string) => {
+    if (!window.confirm("Excluir este cartão salvo?")) return;
+    setErro(null); setAviso(null);
+    try {
+      await remover({ data: { id } });
+      await queryClient.invalidateQueries({ queryKey: ["cartoes-mega"] });
+      setAviso("Cartão excluído.");
+    } catch { setErro("Não foi possível excluir o cartão."); }
+  };
+
+  const conferir = (jogo: number[]) => {
+    const pontos = concursos.map((c) => jogo.filter((n) => c.dezenas.includes(n)).length);
+    return { melhor: Math.max(0, ...pontos), premiados: pontos.filter((n) => n >= 4).length };
   };
 
   const analise = useMemo(() => {
@@ -90,7 +142,44 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>{fixas.length} dezena(s) fixa(s); a frequência completa o restante.</span><button onClick={() => setFixas([])} className="underline underline-offset-4">Limpar seleção</button></div>
       <div className="mt-5 grid gap-3 sm:grid-cols-3"><label className="text-sm">Dezenas por aposta<select value={tamanho} onChange={(e) => setTamanho(Number(e.target.value))} className="mt-1 block w-full rounded-xl border border-border bg-secondary px-3 py-2">{TAMANHOS.map((n) => <option key={n} value={n}>{n} dezenas</option>)}</select></label><label className="text-sm">Quantidade de cartões<input type="number" min={1} max={100} value={quantidadeCartoes} onChange={(e) => setQuantidadeCartoes(Math.min(100, Math.max(1, Number(e.target.value) || 1)))} className="mt-1 block w-full rounded-xl border border-border bg-secondary px-3 py-2" /></label><div className="flex items-end"><button onClick={gerar} className="w-full rounded-xl bg-primary px-4 py-2.5 font-semibold text-primary-foreground">Gerar cartões</button></div></div>
       {erro && <p role="alert" className="mt-3 text-sm text-destructive">{erro}</p>}
-      {!!cartoes.length && <div className="mt-5 space-y-2"><h3 className="font-display text-xl tracking-wide">{cartoes.length} cartões gerados</h3>{cartoes.map((jogo, i) => <div key={jogo.join("-")} className="flex flex-wrap items-center gap-2 rounded-xl border border-border p-3"><span className="w-24 text-xs text-muted-foreground">Cartão {i + 1}</span>{jogo.map((n) => <span key={n} className="ball-base size-9 border border-accent bg-accent text-sm text-accent-foreground">{String(n).padStart(2, "0")}</span>)}</div>)}</div>}
+      {aviso && <p role="status" className="mt-3 text-sm text-accent">{aviso}</p>}
+      {!!cartoes.length && <div className="mt-5 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-display text-xl tracking-wide">{cartoes.length} cartões gerados</h3>
+          <button disabled={salvando || cartoes.every((j) => salvosNestaGeracao.includes(j.join(",")))}
+            onClick={() => void guardar(cartoes.filter((j) => !salvosNestaGeracao.includes(j.join(","))))}
+            className="rounded-full border border-accent px-4 py-2 text-sm text-accent disabled:opacity-50">Guardar cartões</button>
+        </div>
+        {cartoes.map((jogo, i) => {
+          const salvo = salvosNestaGeracao.includes(jogo.join(","));
+          const historico = conferir(jogo);
+          return <div key={jogo.join("-")} className="rounded-xl border border-border p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="w-24 text-xs text-muted-foreground">Cartão {i + 1}</span>
+              {jogo.map((n) => <span key={n} className="ball-base size-9 border border-accent bg-accent text-sm text-accent-foreground">{String(n).padStart(2, "0")}</span>)}
+              <button disabled={salvando || salvo} onClick={() => void guardar([jogo])} className="rounded-full border border-border px-3 py-1 text-xs disabled:opacity-50">{salvo ? "Guardado" : "Guardar"}</button>
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">Chance por sorteio · Quadra ou mais: {chance(jogo.length, 4)} · Quina ou mais: {chance(jogo.length, 5)} · Sena: {chance(jogo.length, 6)}</p>
+            {!!concursos.length && <p className="mt-1 text-xs text-muted-foreground">Melhor resultado histórico: {historico.melhor} acertos · {historico.premiados} concurso(s) com 4+ acertos.</p>}
+          </div>;
+        })}
+      </div>}
+    </section>
+    <section className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-panel">
+      <h2 className="font-display text-2xl tracking-wide">Cartões guardados da Mega-Sena</h2>
+      {erroGuardados && <p role="alert" className="mt-2 text-sm text-destructive">Não foi possível carregar os cartões guardados.</p>}
+      {!erroGuardados && !guardados.length && <p className="mt-2 text-sm text-muted-foreground">Nenhum cartão guardado.</p>}
+      {guardados.map((cartao) => {
+        const historico = conferir(cartao.jogo);
+        return <div key={cartao.id} className="mt-3 rounded-xl border border-border p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground">Guardado em {new Date(cartao.criadoEm).toLocaleString("pt-BR")}</span>
+            <button onClick={() => void excluir(cartao.id)} className="rounded-full border border-destructive px-3 py-1 text-xs text-destructive">Excluir cartão</button>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">{cartao.jogo.map((n) => <span key={n} className="ball-base size-9 border border-accent bg-accent text-sm text-accent-foreground">{String(n).padStart(2, "0")}</span>)}</div>
+          {!!concursos.length && <p className="mt-2 text-xs text-muted-foreground">Melhor resultado histórico: {historico.melhor} acertos · {historico.premiados} concurso(s) com 4+ acertos.</p>}
+        </div>;
+      })}
     </section>
     <section className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-panel"><h2 className="font-display text-2xl tracking-wide">Probabilidades matemáticas</h2><p className="mt-1 text-xs text-muted-foreground">Probabilidade de acertar pelo menos 4, 5 ou 6 dezenas em um sorteio, calculada pela distribuição combinatória 6 entre 60.</p><div className="mt-4 overflow-x-auto"><table className="w-full min-w-[520px] text-left text-sm"><thead><tr className="border-b border-border text-xs text-muted-foreground"><th className="p-2">Dezenas</th><th className="p-2">Quadra ou mais</th><th className="p-2">Quina ou mais</th><th className="p-2">Sena</th></tr></thead><tbody>{TAMANHOS.map((n) => <tr key={n} className={"border-b border-border/60 " + (n === tamanho ? "bg-accent/10" : "")}><td className="p-2 font-semibold">{n}</td><td className="p-2">{chance(n, 4)}</td><td className="p-2">{chance(n, 5)}</td><td className="p-2">{chance(n, 6)}</td></tr>)}</tbody></table></div><p className="mt-2 text-xs text-muted-foreground">Os valores são calculados por combinações possíveis (C(n,k) × C(60−n,6−k) / C(60,6)).</p></section>
     {analise && <section className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-panel"><h2 className="font-display text-2xl tracking-wide">Análise histórica dos cartões</h2><p className="mt-1 text-sm text-muted-foreground">Comparação com os {concursos.length} concursos carregados. Melhor pontuação: {analise.melhor} acertos · média geral: {analise.media.toFixed(2)}.</p><div className="mt-3 space-y-2">{analise.linhas.map((l) => <div key={l.indice} className="flex flex-wrap justify-between gap-2 rounded-xl border border-border px-3 py-2 text-sm"><span>Cartão {l.indice}</span><span>Melhor: {l.melhor} · média: {l.media.toFixed(2)} acertos</span></div>)}</div></section>}

@@ -36,6 +36,7 @@ export const listarCartoes = createServerFn({ method: "GET" }).handler(
       .from("cartoes_salvos")
       .select("id, criado_em, janela, concurso_topo, jogos")
       .eq("usuario", usuario)
+      .gte("janela", 0)
       .order("criado_em", { ascending: false })
       .limit(30);
     if (error) throw new Error(error.message);
@@ -78,6 +79,53 @@ export const removerCartoesNuvem = createServerFn({ method: "POST" })
       .delete()
       .eq("id", data.id)
       .eq("usuario", usuario);
+    if (error) throw new Error(error.message);
+    return { ok: true as const };
+  });
+
+// A janela -1 identifica cartões da Mega-Sena na tabela existente.
+const jogoMegaSchema = z.array(z.number().int().min(1).max(60))
+  .min(6).max(20).refine((jogo) => new Set(jogo).size === jogo.length, "Dezenas repetidas.");
+
+export type CartaoMegaSalvo = { id: string; criadoEm: number; jogo: number[] };
+
+function mapearMega(linha: Linha): CartaoMegaSalvo {
+  const lote = mapear(linha);
+  return { id: lote.id, criadoEm: lote.criadoEm, jogo: lote.jogos[0] ?? [] };
+}
+
+export const listarCartoesMega = createServerFn({ method: "GET" }).handler(
+  async (): Promise<CartaoMegaSalvo[]> => {
+    const usuario = await exigirAcessoServidor();
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin.from("cartoes_salvos")
+      .select("id, criado_em, janela, concurso_topo, jogos")
+      .eq("usuario", usuario).eq("janela", -1)
+      .order("criado_em", { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data ?? []).map((linha) => mapearMega(linha as Linha));
+  },
+);
+
+export const salvarCartoesMega = createServerFn({ method: "POST" })
+  .inputValidator((data: unknown) => z.object({ jogos: z.array(jogoMegaSchema).min(1).max(100) }).parse(data))
+  .handler(async ({ data }): Promise<CartaoMegaSalvo[]> => {
+    const usuario = await exigirAcessoServidor();
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: linhas, error } = await supabaseAdmin.from("cartoes_salvos")
+      .insert(data.jogos.map((jogo) => ({ usuario, janela: -1, jogos: [jogo] })))
+      .select("id, criado_em, janela, concurso_topo, jogos");
+    if (error) throw new Error(error.message);
+    return (linhas ?? []).map((linha) => mapearMega(linha as Linha));
+  });
+
+export const removerCartaoMega = createServerFn({ method: "POST" })
+  .inputValidator((data: unknown) => z.object({ id: z.string().uuid() }).parse(data))
+  .handler(async ({ data }) => {
+    const usuario = await exigirAcessoServidor();
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin.from("cartoes_salvos").delete()
+      .eq("id", data.id).eq("usuario", usuario).eq("janela", -1);
     if (error) throw new Error(error.message);
     return { ok: true as const };
   });
