@@ -54,12 +54,8 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
   }, [concursos]);
   const ranking = useMemo(() => [...TODAS].sort((a, b) => (frequencias.get(b) ?? 0) - (frequencias.get(a) ?? 0) || a - b), [frequencias]);
   const sugestao = ranking.slice(0, 6);
-  const tamanhoGeracao = tamanhoParaGerar(tamanho, fixas.length, quantidadeCartoes);
+  const tamanhoGeracao = tamanhoParaGerar(tamanho);
   const toggle = (n: number) => {
-    if (!fixas.includes(n) && fixas.length >= 20) {
-      setErro("Uma aposta da Mega-Sena aceita até 20 dezenas.");
-      return;
-    }
     const novas = fixas.includes(n) ? fixas.filter((x) => x !== n) : [...fixas, n].sort((a, b) => a - b);
     setFixas(novas);
     setErro(null);
@@ -74,15 +70,6 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
   const gerar = () => {
     if (!fixas.length) { setErro("Selecione ao menos uma dezena fixa."); return; }
     const tamanhoEfetivo = tamanhoGeracao;
-    if (tamanhoEfetivo > 20) {
-      setErro("Para gerar vários cartões diferentes, selecione até 19 dezenas fixas.");
-      return;
-    }
-    const possiveis = combinacao(60 - fixas.length, tamanhoEfetivo - fixas.length);
-    if (possiveis < quantidadeCartoes) {
-      setErro(`Com ${fixas.length} dezenas fixas e até 20 dezenas por cartão, não há combinações suficientes para essa quantidade. Reduza as dezenas fixas ou a quantidade de cartões.`);
-      return;
-    }
     if (tamanhoEfetivo !== tamanho) {
       setAviso(`Foram usadas ${tamanhoEfetivo} dezenas por cartão para formar ${quantidadeCartoes} combinações diferentes.`);
     } else setAviso(null);
@@ -141,16 +128,16 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
     <section className="mt-6 rounded-2xl border border-accent/50 bg-card p-5 shadow-panel"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-display text-2xl tracking-wide">Montar apostas</h2><p className="mt-1 text-sm text-muted-foreground">Marque dezenas fixas manualmente ou use as seis mais frequentes na janela selecionada.</p></div><button onClick={() => { setFixas(sugestao); setErro(null); }} disabled={!concursos.length} className="rounded-full border border-accent px-4 py-2 text-sm text-accent hover:bg-accent hover:text-accent-foreground disabled:opacity-50">Sugerir melhores 6</button></div>
       <div className="mt-4 grid grid-cols-6 gap-2 sm:grid-cols-10 md:grid-cols-12">{TODAS.map((n) => { const active = fixas.includes(n); return <button key={n} type="button" aria-pressed={active} onClick={() => toggle(n)} className={"ball-base size-10 border text-base transition " + (active ? "border-accent bg-accent text-accent-foreground" : "border-border bg-secondary text-foreground hover:border-accent")}>{String(n).padStart(2, "0")}</button>; })}</div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span>{fixas.length} dezena(s) fixa(s). As demais são escolhidas entre 01 e 60.</span>
+        <span>{fixas.length} dezena(s) selecionada(s). O gerador alterna as escolhidas quando necessário e completa com as demais de 01 a 60.</span>
         <button type="button" onClick={limparDezenas} className="rounded-full border border-accent px-4 py-2 text-sm text-accent">Limpar dezenas</button>
       </div>
       <div className="mt-5 grid gap-3 sm:grid-cols-3">
-        <label className="text-sm">Dezenas por cartão<select value={Math.min(20, tamanhoGeracao)} onChange={(e) => setTamanho(Number(e.target.value))} className="mt-1 block w-full rounded-xl border border-border bg-secondary px-3 py-2">{TAMANHOS.map((n) => <option key={n} value={n} disabled={n < Math.max(6, fixas.length + (quantidadeCartoes > 1 ? 1 : 0))}>{n} dezenas</option>)}</select></label>
+        <label className="text-sm">Dezenas por cartão<select value={tamanhoGeracao} onChange={(e) => setTamanho(Number(e.target.value))} className="mt-1 block w-full rounded-xl border border-border bg-secondary px-3 py-2">{TAMANHOS.map((n) => <option key={n} value={n}>{n} dezenas</option>)}</select></label>
         <label className="text-sm">Quantidade de cartões<select value={quantidadeCartoes} onChange={(e) => setQuantidadeCartoes(Number(e.target.value))} className="mt-1 block w-full rounded-xl border border-border bg-secondary px-3 py-2">{Array.from({ length: 100 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} {n === 1 ? "cartão" : "cartões"}</option>)}</select></label>
         <div className="flex items-end"><button onClick={gerar} className="w-full rounded-xl bg-primary px-4 py-2.5 font-semibold text-primary-foreground">Gerar cartões</button></div>
       </div>
-      {!!fixas.length && tamanhoGeracao !== tamanho && <p className="mt-2 text-sm text-accent" role="status">
-        {tamanhoGeracao > 20 ? "Selecione até 19 dezenas fixas para gerar vários cartões." : `Serão gerados ${quantidadeCartoes} cartão(ões) com ${tamanhoGeracao} dezenas cada, incluindo as ${fixas.length} escolhidas. As demais variam entre as ${60 - fixas.length} disponíveis.`}
+      {!!fixas.length && fixas.length >= tamanhoGeracao && quantidadeCartoes > 1 && <p className="mt-2 text-sm text-accent" role="status">
+        Os cartões alternam as dezenas escolhidas e incluem dezenas disponíveis de 01 a 60 para formar combinações diferentes.
       </p>}
       {erro && <p role="alert" className="mt-3 text-sm text-destructive">{erro}</p>}
       {aviso && <p role="status" className="mt-3 text-sm text-accent">{aviso}</p>}
@@ -160,6 +147,7 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
           <button disabled={salvando || cartoes.every((j) => salvosNestaGeracao.includes(j.join(",")))}
             onClick={() => void guardar(cartoes.filter((j) => !salvosNestaGeracao.includes(j.join(","))))}
             className="rounded-full border border-accent px-4 py-2 text-sm text-accent disabled:opacity-50">Guardar cartões</button>
+          <button type="button" onClick={() => { setCartoes([]); setSalvosNestaGeracao([]); setAviso(null); setErro(null); }} className="rounded-full border border-destructive px-4 py-2 text-sm text-destructive">Excluir cartões gerados</button>
         </div>
         {cartoes.map((jogo, i) => {
           const salvo = salvosNestaGeracao.includes(jogo.join(","));
