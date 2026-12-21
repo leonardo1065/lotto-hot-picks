@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { buscarConcursosMegaSena, type ConcursoMegaSena } from "@/lib/megasena.functions";
 import { listarCartoesMega, salvarCartoesMega, removerCartaoMega } from "@/lib/cartoes.functions";
+import { gerarCartoesMega, tamanhoParaGerar } from "@/lib/gerar-mega";
 
 const TODAS = Array.from({ length: 60 }, (_, i) => i + 1);
 const JANELAS = [10, 20, 30, 40, 60, 100];
@@ -20,12 +21,6 @@ function chance(tamanho: number, minimo: number): string {
     casos += combinacao(tamanho, acertos) * combinacao(60 - tamanho, 6 - acertos);
   }
   return casos ? "1 em " + fmt.format(Math.round(combinacao(60, 6) / casos)) : "—";
-}
-
-function tamanhoParaGerar(tamanho: number, fixas: number, quantidade: number): number {
-  let efetivo = Math.max(6, tamanho, fixas);
-  while (efetivo < 20 && combinacao(60 - fixas, efetivo - fixas) < quantidade) efetivo++;
-  return efetivo;
 }
 
 export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
@@ -67,7 +62,6 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
     }
     const novas = fixas.includes(n) ? fixas.filter((x) => x !== n) : [...fixas, n].sort((a, b) => a - b);
     setFixas(novas);
-    if (novas.length > tamanho) setTamanho(novas.length);
     setErro(null);
   };
 
@@ -80,45 +74,21 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
   const gerar = () => {
     if (!fixas.length) { setErro("Selecione ao menos uma dezena fixa."); return; }
     const tamanhoEfetivo = tamanhoGeracao;
+    if (tamanhoEfetivo > 20) {
+      setErro("Para gerar vários cartões diferentes, selecione até 19 dezenas fixas.");
+      return;
+    }
     const possiveis = combinacao(60 - fixas.length, tamanhoEfetivo - fixas.length);
     if (possiveis < quantidadeCartoes) {
       setErro(`Com ${fixas.length} dezenas fixas e até 20 dezenas por cartão, não há combinações suficientes para essa quantidade. Reduza as dezenas fixas ou a quantidade de cartões.`);
       return;
     }
     if (tamanhoEfetivo !== tamanho) {
-      setTamanho(tamanhoEfetivo);
       setAviso(`Foram usadas ${tamanhoEfetivo} dezenas por cartão para formar ${quantidadeCartoes} combinações diferentes.`);
     } else setAviso(null);
     setErro(null);
     setSalvosNestaGeracao([]);
-    const base = TODAS.filter((n) => !fixas.includes(n));
-    // Distribui as dezenas disponíveis entre os cartões antes de repetir a distribuição.
-    for (let i = base.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [base[i], base[j]] = [base[j], base[i]];
-    }
-    const novos: number[][] = [];
-    const vistos = new Set<string>();
-    const adicionar = (complemento: number[]) => {
-      const jogo = [...fixas, ...complemento].sort((a, b) => a - b);
-      const key = jogo.join(",");
-      if (!vistos.has(key)) { vistos.add(key); novos.push(jogo); }
-    };
-    const faltam = tamanhoEfetivo - fixas.length;
-    for (let i = 0; i < quantidadeCartoes && novos.length < quantidadeCartoes && faltam > 0; i++) {
-      const inicio = (i * faltam) % base.length;
-      adicionar(Array.from({ length: faltam }, (_, j) => base[(inicio + j) % base.length]));
-    }
-    // Completa combinações ainda disponíveis quando a seleção deixa poucas opções.
-    const indices = Array.from({ length: faltam }, (_, i) => i);
-    while (novos.length < quantidadeCartoes && faltam > 0) {
-      adicionar(indices.map((i) => base[i]));
-      let i = faltam - 1;
-      while (i >= 0 && indices[i] === base.length - faltam + i) i--;
-      if (i < 0) break;
-      indices[i]++;
-      for (let j = i + 1; j < faltam; j++) indices[j] = indices[j - 1] + 1;
-    }
+    const novos = gerarCartoesMega(fixas, tamanhoEfetivo, quantidadeCartoes);
     setCartoes(novos);
     if (novos.length < quantidadeCartoes) setErro("Só foi possível formar " + novos.length + " combinações diferentes com as dezenas fixas.");
   };
@@ -175,12 +145,12 @@ export function MegaSena({ onVoltar }: { onVoltar: () => void }) {
         <button type="button" onClick={limparDezenas} className="rounded-full border border-accent px-4 py-2 text-sm text-accent">Limpar dezenas</button>
       </div>
       <div className="mt-5 grid gap-3 sm:grid-cols-3">
-        <label className="text-sm">Dezenas por cartão<select value={tamanho} onChange={(e) => setTamanho(Number(e.target.value))} className="mt-1 block w-full rounded-xl border border-border bg-secondary px-3 py-2">{TAMANHOS.map((n) => <option key={n} value={n} disabled={n < fixas.length}>{n} dezenas</option>)}</select></label>
+        <label className="text-sm">Dezenas por cartão<select value={Math.min(20, tamanhoGeracao)} onChange={(e) => setTamanho(Number(e.target.value))} className="mt-1 block w-full rounded-xl border border-border bg-secondary px-3 py-2">{TAMANHOS.map((n) => <option key={n} value={n} disabled={n < Math.max(6, fixas.length + (quantidadeCartoes > 1 ? 1 : 0))}>{n} dezenas</option>)}</select></label>
         <label className="text-sm">Quantidade de cartões<select value={quantidadeCartoes} onChange={(e) => setQuantidadeCartoes(Number(e.target.value))} className="mt-1 block w-full rounded-xl border border-border bg-secondary px-3 py-2">{Array.from({ length: 100 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} {n === 1 ? "cartão" : "cartões"}</option>)}</select></label>
         <div className="flex items-end"><button onClick={gerar} className="w-full rounded-xl bg-primary px-4 py-2.5 font-semibold text-primary-foreground">Gerar cartões</button></div>
       </div>
       {!!fixas.length && tamanhoGeracao !== tamanho && <p className="mt-2 text-sm text-accent" role="status">
-        Cada cartão terá {tamanhoGeracao} dezenas, incluindo as {fixas.length} escolhidas. As demais variam entre as {60 - fixas.length} disponíveis.
+        {tamanhoGeracao > 20 ? "Selecione até 19 dezenas fixas para gerar vários cartões." : `Serão gerados ${quantidadeCartoes} cartão(ões) com ${tamanhoGeracao} dezenas cada, incluindo as ${fixas.length} escolhidas. As demais variam entre as ${60 - fixas.length} disponíveis.`}
       </p>}
       {erro && <p role="alert" className="mt-3 text-sm text-destructive">{erro}</p>}
       {aviso && <p role="status" className="mt-3 text-sm text-accent">{aviso}</p>}
